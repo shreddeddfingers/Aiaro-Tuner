@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#000000">
+    
+    <title>Grand Complication Tuner (Hyper-Flux)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700;900&family=Cormorant+Garamond:wght@400;600&family=Share+Tech+Mono&display=swap');
+
+        :root {
+            --gold-leaf: #D4AF37;
+            --gold-shine: #F9E29C;
+            --gold-shadow: #8A6E28;
+            --onyx: #050505;
+            --ruby: #FF0033;
+            --sapphire: #0066FF;
+            --emerald: #00FF99;
+            --glass-surface: rgba(255, 255, 255, 0.05);
+        }
+
+        * {
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: #000;
+            background-image: 
+                radial-gradient(circle at 50% 30%, rgba(212, 175, 55, 0.08) 0%, transparent 70%),
+                repeating-conic-gradient(from 0deg, #050505 0deg 2deg, #000 2deg 4deg),
+                radial-gradient(circle at center, #111 0%, #000 100%);
+            background-blend-mode: overlay, normal, normal;
+            font-family: 'Cinzel', serif;
+            color: var(--gold-shine);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            height: 100vh;
+            padding-top: max(env(safe-area-inset-top), 20px);
+            padding-bottom: max(env(safe-area-inset-bottom), 30px);
+        }
+
+        /* --- FULL SCREEN VISUALIZER --- */
+        #visualizer-canvas {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 1; /* In front of background, behind Gauge (z-10) */
+            pointer-events: none;
+            mix-blend-mode: screen; 
+            filter: blur(0.5px) contrast(1.1);
+        }
+
+        /* --- THE REACTOR CORE (Gauge) --- */
+        .gauge-container {
+            position: relative;
+            width: 360px; height: 360px;
+            margin-top: 4vh;
+            perspective: 1000px;
+            z-index: 10; /* Sits on top of visualizer */
+        }
+
+        /* The Bezel - Intricate Gold */
+        .bezel-ring {
+            position: absolute; inset: 0; border-radius: 50%;
+            background: linear-gradient(135deg, #222, #000);
+            padding: 6px; 
+            box-shadow: 
+                0 20px 60px rgba(0,0,0,1),
+                inset 0 2px 10px rgba(255,255,255,0.1),
+                0 0 0 2px var(--gold-shadow);
+            z-index: 1;
+        }
+        
+        /* Inner face - Crystal Clear */
+        .dial-face {
+            width: 100%; height: 100%;
+            border-radius: 50%;
+            background: radial-gradient(circle at 50% 50%, rgba(20,20,20,0.9), rgba(0,0,0,1));
+            box-shadow: inset 0 0 30px #000;
+            position: relative;
+            z-index: 2;
+            border: 1px solid rgba(212, 175, 55, 0.3);
+            backdrop-filter: blur(5px);
+        }
+
+        /* Markers */
+        .marker {
+            position: absolute; left: 50%; top: 10px;
+            width: 2px; height: 8px;
+            background: var(--gold-shadow);
+            transform-origin: center 164px; 
+        }
+        .marker.major {
+            width: 6px; height: 16px;
+            background: linear-gradient(to bottom, #fff, var(--gold-leaf));
+            clip-path: polygon(50% 0, 100% 100%, 0% 100%);
+            box-shadow: 0 0 10px rgba(212,175,55,0.5);
+        }
+
+        /* --- THE HANDS --- */
+        .needle-assembly {
+            position: absolute; inset: 0; z-index: 20; pointer-events: none;
+            filter: drop-shadow(0 0 8px rgba(0,0,0,0.8));
+        }
+        .needle {
+            position: absolute; bottom: 50%; left: 50%;
+            width: 8px; height: 135px; margin-left: -4px;
+            background: linear-gradient(to top, var(--gold-leaf) 0%, #fff 80%, transparent 100%);
+            clip-path: polygon(50% 0, 70% 20%, 60% 20%, 50% 100%, 40% 20%, 30% 20%);
+            transform-origin: bottom center;
+            box-shadow: 0 0 15px var(--gold-shine);
+        }
+        .center-cap {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 20px; height: 20px; border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, #444, #000);
+            border: 2px solid var(--gold-shine);
+            box-shadow: 0 0 20px rgba(212, 175, 55, 0.4);
+            z-index: 21;
+        }
+
+        /* --- HUD --- */
+        .hud-display {
+            position: absolute; top: 32%; left: 50%; transform: translateX(-50%);
+            text-align: center; z-index: 15;
+        }
+        .note-char {
+            font-size: 80px; font-weight: 700; color: #fff;
+            text-shadow: 0 0 30px var(--gold-shadow);
+            line-height: 0.9;
+        }
+        .hz-readout {
+            font-family: 'Share Tech Mono', monospace; font-size: 14px; 
+            color: var(--gold-shine); letter-spacing: 2px;
+            margin-top: 5px;
+            text-shadow: 0 0 5px var(--gold-leaf);
+        }
+        .fit-target-text {
+            font-size: 10px; color: var(--ruby); font-weight: bold; margin-top: 4px; letter-spacing: 2px;
+            text-shadow: 0 0 10px var(--ruby);
+        }
+
+        /* --- JEWELS --- */
+        .status-lights {
+            position: absolute; bottom: 85px; width: 100%;
+            display: flex; justify-content: center; gap: 30px; z-index: 10;
+        }
+        .jewel {
+            width: 12px; height: 12px; border-radius: 50%;
+            background: #111; border: 1px solid #333;
+            box-shadow: inset 0 2px 5px rgba(0,0,0,1);
+            transition: 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .jewel.flat.active { background: #ffaa00; box-shadow: 0 0 20px #ffaa00, inset 0 0 5px white; border-color: #fff; }
+        .jewel.sharp.active { background: #ff0033; box-shadow: 0 0 20px #ff0033, inset 0 0 5px white; border-color: #fff; }
+        .jewel.lock.active { 
+            background: #00ffaa; box-shadow: 0 0 30px #00ffaa, inset 0 0 5px white; 
+            transform: scale(1.5); border-color: #fff;
+        }
+
+        /* --- CONTROL DECK --- */
+        .control-deck {
+            width: 95%; max-width: 400px;
+            background: rgba(10, 10, 10, 0.85);
+            backdrop-filter: blur(25px);
+            -webkit-backdrop-filter: blur(25px);
+            border-radius: 24px;
+            border: 1px solid var(--gold-shadow);
+            box-shadow: 0 20px 50px rgba(0,0,0,0.9), inset 0 1px 0 rgba(255,255,255,0.1);
+            padding: 24px; display: flex; flex-direction: column; gap: 16px; z-index: 20;
+        }
+        .deck-row { display: flex; align-items: center; justify-content: space-between; }
+        .label { font-size: 10px; color: #888; text-transform: uppercase; letter-spacing: 2px; font-weight: 700; font-family: 'Inter', sans-serif; }
+        
+        .gold-seg {
+            display: flex; background: #000; border-radius: 8px; padding: 2px; border: 1px solid #333;
+        }
+        .gold-btn {
+            padding: 6px 14px; border-radius: 6px; font-size: 11px; font-weight: 700; color: #666; transition: 0.3s; font-family: 'Cinzel', serif;
+        }
+        .gold-btn.active {
+            background: linear-gradient(to bottom, var(--gold-shine), var(--gold-leaf));
+            color: #000; box-shadow: 0 0 15px rgba(212,175,55,0.4);
+        }
+
+        .complication-btn {
+            width: 100%; background: linear-gradient(to bottom, #1a1a1a, #0a0a0a);
+            color: var(--gold-shine); border: 1px solid #333;
+            padding: 12px; border-radius: 8px; font-family: 'Cormorant Garamond', serif;
+            font-size: 18px; font-weight: 600; text-align: left;
+            display: flex; justify-content: space-between; align-items: center;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
+            transition: 0.2s;
+        }
+        .complication-btn:active { background: #000; border-color: var(--gold-shadow); }
+        
+        input[type=range] { -webkit-appearance: none; width: 100px; background: transparent; }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%; height: 2px; background: #333;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; height: 12px; width: 12px; margin-top: -5px;
+            border-radius: 50%; background: var(--gold-shine);
+            box-shadow: 0 0 10px var(--gold-shine);
+        }
+
+        .crown-btn {
+            width: 100%; padding: 16px; border-radius: 12px;
+            background: linear-gradient(to bottom, #222, #050505);
+            border: 1px solid #444; color: #fff;
+            font-family: 'Cinzel', serif; font-size: 14px; letter-spacing: 3px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            transition: 0.3s; position: relative; overflow: hidden;
+        }
+        .crown-btn::before {
+            content: ''; position: absolute; top:0; left:-100%; width:100%; height:100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
+            transition: 0.5s;
+        }
+        .crown-btn:hover::before { left: 100%; }
+        .crown-btn:active { transform: scale(0.98); }
+        .crown-btn.on {
+            border-color: var(--gold-shine); color: var(--gold-shine);
+            box-shadow: 0 0 20px rgba(212,175,55,0.2);
+        }
+
+        /* --- MODALS --- */
+        .overlay-screen {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.95);
+            backdrop-filter: blur(20px); z-index: 200; display: flex;
+            flex-direction: column; align-items: center; justify-content: center;
+            padding: 20px;
+        }
+        .hidden { display: none !important; }
+        
+        .parchment-card {
+            background: #080808; border: 1px solid var(--gold-shadow);
+            box-shadow: 0 0 50px rgba(212,175,55,0.1);
+            border-radius: 10px; padding: 20px; width: 100%; max-width: 320px;
+            text-align: center; color: var(--gold-leaf);
+        }
+        .list-item {
+            padding: 14px; border-bottom: 1px solid #222; cursor: pointer; text-align: left;
+            transition: 0.2s;
+        }
+        .list-item:hover { background: #111; padding-left: 20px; }
+        .list-item.selected { color: #fff; border-left: 2px solid var(--gold-shine); background: #151515; }
+
+    </style>
+</head>
+<body>
+
+    <!-- FULL SCREEN VISUALIZER (Behind Everything) -->
+    <canvas id="visualizer-canvas"></canvas>
+
+    <div style="height: 20px;"></div>
+
+    <!-- MAIN GAUGE (Z-Index 10) -->
+    <div class="gauge-container" id="main-gauge">
+        <div class="bezel-ring">
+            <div class="dial-face">
+                <div id="ticks-layer" style="position: absolute; inset: 0;"></div>
+                <div class="hud-display">
+                    <div id="note-text" class="note-char">--</div>
+                    <div class="label" style="margin-top: -10px; opacity:0.6;" id="preset-tag">CHROMETER</div>
+                    <div id="hz-text" class="hz-readout">0.00 Hz</div>
+                    <div id="fit-display" class="fit-target-text hidden">FIT ENGAGED</div>
+                </div>
+                <div class="status-lights">
+                    <div id="led-flat" class="jewel flat"></div>
+                    <div id="led-lock" class="jewel lock"></div>
+                    <div id="led-sharp" class="jewel sharp"></div>
+                </div>
+                <div id="needle-assembly" class="needle-assembly"><div class="needle"></div></div>
+                <div class="center-cap"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CONTROL DECK (Z-Index 20) -->
+    <div class="control-deck">
+        <div class="deck-row">
+            <span class="label">Caliber</span>
+            <button id="preset-btn" class="complication-btn" onclick="openPresetMenu()">
+                <span id="current-preset-name">NeutralDrive</span>
+                <span style="font-size: 10px;">▼</span>
+            </button>
+        </div>
+        <div class="deck-row">
+            <span class="label">Intonation</span>
+            <div class="gold-seg">
+                <button id="btn-std-mode" class="gold-btn active" onclick="setMode('std')">STD</button>
+                <button id="btn-fit-mode" class="gold-btn" onclick="setMode('fit')">FIT</button>
+            </div>
+        </div>
+        <div id="fit-controls" class="hidden flex flex-col gap-2 p-3 border border-white/10 rounded bg-black/40">
+            <div class="flex justify-between items-center">
+                <span class="label" style="color: var(--ruby);">CORRECTION MATRIX</span>
+                <button onclick="startCalibration()" class="gold-btn" style="background:#222; border:1px solid #444;">CALIBRATE</button>
+            </div>
+            <div class="label" style="font-weight:400; color:#666;" id="current-profile-name">AWAITING INPUT</div>
+        </div>
+        <div class="deck-row">
+            <span class="label">A4 REF</span>
+            <div class="gold-seg">
+                <button class="gold-btn" id="ref-dec" style="padding: 4px 10px;">−</button>
+                <input type="number" id="ref-input" value="440" style="width:40px; background:transparent; border:none; color:var(--gold-shine); text-align:center; font-family:'Share Tech Mono';">
+                <button class="gold-btn" id="ref-inc" style="padding: 4px 10px;">+</button>
+            </div>
+        </div>
+        <div class="deck-row">
+            <span class="label">Input</span>
+            <input id="gain-slider" type="range" min="0.5" max="5.0" step="0.1" value="1.0">
+        </div>
+        <button id="start-btn" class="crown-btn">ACTIVATE MECHANISM</button>
+    </div>
+
+    <!-- MENUS -->
+    <div id="preset-menu" class="overlay-screen hidden">
+        <div class="parchment-card">
+            <div style="font-size:18px; margin-bottom:15px; border-bottom:1px solid #333; padding-bottom:10px;">SELECT TUNING</div>
+            <div id="preset-list-container" style="max-height:60vh; overflow-y:auto;"></div>
+            <button class="gold-btn" style="width:100%; margin-top:15px; background:#1a1a1a;" onclick="closePresetMenu()">BACK</button>
+        </div>
+    </div>
+
+    <!-- FIT WIZARD -->
+    <div id="fit-wizard" class="overlay-screen hidden">
+        <div class="parchment-card">
+            <div style="color:var(--ruby); font-weight:bold; margin-bottom:10px;">CALIBRATION</div>
+            <div id="wiz-step-preset">
+                <p class="label" style="margin-bottom:10px; color:#666;">SELECT WEIGHTING</p>
+                <div style="display:flex; gap:5px; justify-content:center; margin-bottom:20px;">
+                    <button class="gold-btn" onclick="selectCalPreset('balanced')">BALANCED</button>
+                    <button class="gold-btn" onclick="selectCalPreset('chords')">CHORDS</button>
+                    <button class="gold-btn" onclick="selectCalPreset('lead')">LEAD</button>
+                </div>
+                <button class="crown-btn" onclick="nextWizStep()">START SCAN</button>
+                <button class="gold-btn" style="background:transparent; margin-top:10px; color:#666;" onclick="closeWizard()">CANCEL</button>
+            </div>
+            <div id="wiz-step-capture" class="hidden">
+                <div id="wiz-instruction-main" style="font-size:24px; color:#fff;">NOTE</div>
+                <div id="wiz-instruction-sub" class="label" style="color:var(--gold-shine);">PLUCK & SUSTAIN</div>
+                <div style="width:100%; height:4px; background:#333; margin:15px 0;">
+                    <div id="capture-bar" style="height:100%; width:0%; background:var(--gold-leaf);"></div>
+                </div>
+                <div id="wiz-status" class="label" style="color:#666;">SILENCE</div>
+                <button class="gold-btn" style="margin-top:15px; background:#222;" onclick="skipCapture()">SKIP</button>
+            </div>
+            <div id="wiz-step-complete" class="hidden">
+                <div style="font-size:20px; color:var(--gold-shine); margin-bottom:10px;">COMPLETE</div>
+                <button class="crown-btn" onclick="finishWizard()">ENGAGE</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- PRESETS DATABASE ---
+        const presetsDB = [
+            { id: "gx_neutraldrive", name: "NeutralDrive", type: "guitar", offsets: [-2.0, -1.5, -0.5, 0.0, 0.0, -2.0], freqs: [82.41, 110.00, 146.83, 196.00, 246.94, 329.63], names: ["E2", "A2", "D3", "G3", "B3", "E4"], tagline: "Studio Standard" },
+            { id: "ga_silvergolden", name: "SilverGrove", type: "guitar", offsets: [-12.0, -10.0, -8.0, -4.0, -6.0, -3.0], freqs: [82.41, 110.00, 146.83, 196.00, 246.94, 329.63], names: ["E2", "A2", "D3", "G3", "B3", "E4"], tagline: "Blooming Acoustics" },
+            { id: "gc_nylonhalo", name: "NylonHalo", type: "guitar", offsets: [-4.0, -3.0, -2.0, -1.0, -2.0, -1.0], freqs: [82.41, 110.00, 146.83, 196.00, 246.94, 329.63], names: ["E2", "A2", "D3", "G3", "B3", "E4"], tagline: "Classical Precision" },
+            { id: "gx_skylinelead", name: "Skyline Lead", type: "guitar", offsets: [-1.0, -1.0, 0.0, -1.5, -2.5, -1.0], freqs: [82.41, 110.00, 146.83, 196.00, 246.94, 329.63], names: ["E2", "A2", "D3", "G3", "B3", "E4"], tagline: "High Register Intonation" },
+            { id: "bx_lowlock", name: "LowLock (Bass)", type: "bass", offsets: [-2.0, -1.5, -0.5, 0.0], freqs: [41.20, 55.00, 73.42, 98.00], names: ["E1", "A1", "D2", "G2"], tagline: "Solid Fundamentals" },
+            { id: "ux_islandglass_hg", name: "IslandGlass (Uke)", type: "ukulele", offsets: [-2.0, 0.0, -2.0, -4.0], freqs: [392.00, 261.63, 329.63, 440.00], names: ["G4", "C4", "E4", "A4"], tagline: "High-G Sweetness" }
+        ];
+
+        // --- STATE & CONFIG ---
+        let currentA4 = 440;
+        let currentPreset = presetsDB[0];
+        let activeStrings = { names: currentPreset.names, freqs: currentPreset.freqs, offsets: currentPreset.offsets };
+        
+        let fitMode = false;
+        let fitOffsets = [0,0,0,0,0,0];
+        let calibrationState = { active: false, stringIdx: 0, fretIdx: 0, preset: 'balanced', data: [], captureBuffer: [], captureStartTime: 0, isCapturing: false };
+        let fitFrets = [0, 5, 12, 17];
+        const calWeights = { balanced: [1,1,1,1], chords: [2,2,1,1], lead: [1,1,2,2] };
+
+        // Visuals
+        let particles = [];
+        let shockwaves = [];
+        let visualizerHue = 45;
+        let visualizerIntensity = 0;
+
+        // Core
+        let audioContext = null, analyser = null, gainNode = null, isRunning = false;
+        let animationFrameId = null, frameThrottler = 0, freqDataArray = new Uint8Array(0);
+        let targetRotation = 0, currentRotation = 0, lastTime = 0;
+        let dpr = 1;
+
+        // Elements
+        let needleAssembly, noteText, hzText, startBtn, gainSlider, ledFlat, ledLock, ledSharp, refInput, fitDisplay, canvas, ctx, ticksLayer;
+        let fitWizard, wizStepPreset, wizStepCapture, wizStepComplete;
+
+        function init() {
+            needleAssembly = document.getElementById('needle-assembly');
+            noteText = document.getElementById('note-text');
+            hzText = document.getElementById('hz-text');
+            startBtn = document.getElementById('start-btn');
+            gainSlider = document.getElementById('gain-slider');
+            ledFlat = document.getElementById('led-flat');
+            ledLock = document.getElementById('led-lock');
+            ledSharp = document.getElementById('led-sharp');
+            refInput = document.getElementById('ref-input');
+            fitDisplay = document.getElementById('fit-display');
+            canvas = document.getElementById('visualizer-canvas');
+            fitWizard = document.getElementById('fit-wizard');
+            wizStepPreset = document.getElementById('wiz-step-preset');
+            wizStepCapture = document.getElementById('wiz-step-capture');
+            wizStepComplete = document.getElementById('wiz-step-complete');
+
+            // Draw Indices
+            ticksLayer = document.getElementById('ticks-layer');
+            if (ticksLayer && !ticksLayer.hasChildNodes()) {
+                for (let i = -60; i <= 60; i += 6) {
+                    const el = document.createElement('div');
+                    el.className = (i % 30 === 0 && i !== 0) ? 'marker major' : 'marker';
+                    const wrapper = document.createElement('div');
+                    wrapper.style.position = 'absolute'; wrapper.style.inset = '0';
+                    wrapper.style.transform = `rotate(${i}deg)`;
+                    el.style.top = '8px';
+                    wrapper.appendChild(el); ticksLayer.appendChild(wrapper);
+                }
+            }
+            
+            // Initial sizing
+            if (canvas) {
+                ctx = canvas.getContext('2d');
+                resizeCanvas();
+            }
+
+            if(startBtn) startBtn.addEventListener('click', () => { if(isRunning) stopTuner(); else startTuner(); });
+            if(gainSlider) gainSlider.addEventListener('input', (e) => { if(gainNode) gainNode.gain.value = parseFloat(e.target.value); });
+            
+            document.getElementById('ref-dec').addEventListener('click', () => updateReference(currentA4 - 1));
+            document.getElementById('ref-inc').addEventListener('click', () => updateReference(currentA4 + 1));
+            if(refInput) refInput.addEventListener('change', (e) => updateReference(e.target.value));
+        }
+
+        function resizeCanvas() {
+            if (!canvas) return;
+            dpr = window.devicePixelRatio || 1;
+            canvas.width = window.innerWidth * dpr;
+            canvas.height = window.innerHeight * dpr;
+            if (ctx) ctx.scale(dpr, dpr);
+        }
+        window.addEventListener('resize', resizeCanvas);
+        window.addEventListener("DOMContentLoaded", init);
+
+        // --- PRESET & FIT HELPERS ---
+        window.updateReference = function(val) {
+            let newVal = parseInt(val); if(isNaN(newVal)) return;
+            newVal = Math.max(300, Math.min(500, newVal));
+            currentA4 = newVal; if(refInput) refInput.value = currentA4;
+        }
+
+        window.setMode = function(mode) {
+            fitMode = (mode === 'fit');
+            document.getElementById('btn-std-mode').classList.toggle('active', !fitMode);
+            document.getElementById('btn-fit-mode').classList.toggle('active', fitMode);
+            document.getElementById('fit-controls').classList.toggle('hidden', !fitMode);
+            fitDisplay.classList.toggle('hidden', !fitMode);
+            if(fitMode) loadProfile();
+        }
+
+        window.openPresetMenu = function() {
+            const list = document.getElementById('preset-list-container');
+            list.innerHTML = '';
+            presetsDB.forEach(p => {
+                const item = document.createElement('div');
+                item.className = `list-item ${currentPreset.id === p.id ? 'selected' : ''}`;
+                item.onclick = () => loadPreset(p.id);
+                item.innerHTML = `<span style="font-weight:bold; font-family:'Cinzel'; color:#D4AF37;">${p.name}</span><br><span style="font-size:10px; color:#888;">${p.tagline}</span>`;
+                list.appendChild(item);
+            });
+            document.getElementById('preset-menu').classList.remove('hidden');
+        }
+        window.closePresetMenu = function() { document.getElementById('preset-menu').classList.add('hidden'); }
+        
+        function loadPreset(id) {
+            const p = presetsDB.find(x => x.id === id); if(!p) return;
+            currentPreset = p;
+            activeStrings = { names: p.names, freqs: p.freqs, offsets: p.offsets };
+            if (p.type === 'ukulele') fitFrets = [0, 5, 7, 12]; else fitFrets = [0, 5, 12, 17];
+            document.getElementById('current-preset-name').innerText = p.name;
+            document.getElementById('preset-tag').innerText = p.name.toUpperCase();
+            if(fitMode) loadProfile();
+            closePresetMenu();
+        }
+
+        // --- CALIBRATION ---
+        window.startCalibration = function() { 
+            if(!isRunning){alert("Start Tuner First.");return;} 
+            calibrationState={active:true, stringIdx:0, fretIdx:0, preset:'balanced', data:[], captureBuffer:[], isCapturing:false}; 
+            for(let i=0; i<activeStrings.freqs.length; i++) calibrationState.data[i] = [];
+            fitWizard.classList.remove('hidden'); wizStepPreset.classList.remove('hidden'); wizStepCapture.classList.add('hidden'); wizStepComplete.classList.add('hidden'); 
+        }
+        window.selectCalPreset = function(n){calibrationState.preset=n; nextWizStep();}
+        window.nextWizStep = function(){wizStepPreset.classList.add('hidden'); wizStepCapture.classList.remove('hidden'); prepCaptureUI();}
+        window.closeWizard = function(){fitWizard.classList.add('hidden'); calibrationState.active=false;}
+        window.finishWizard = function(){closeWizard(); setMode('fit');}
+        
+        function prepCaptureUI(){ 
+            const sName = activeStrings.names[calibrationState.stringIdx];
+            const fret = fitFrets[calibrationState.fretIdx];
+            document.getElementById('wiz-instruction-main').innerText = `${sName} - ${fret===0?"OPEN":"FRET "+fret}`;
+            document.getElementById('capture-bar').style.width="0%"; calibrationState.captureBuffer=[]; calibrationState.isCapturing=false; 
+            document.getElementById('wiz-status').innerText="WAITING...";
+        }
+        window.skipCapture = function(){ calibrationState.data[calibrationState.stringIdx][calibrationState.fretIdx]=0; advanceCal(); }
+        function processCalibrationFrame(f,r){
+            if(!calibrationState.active)return;
+            const openFreq = activeStrings.freqs[calibrationState.stringIdx] * (currentA4 / 440);
+            const ideal = openFreq * Math.pow(2, fitFrets[calibrationState.fretIdx]/12);
+            const c = 1200*Math.log(f/ideal)/Math.log(2);
+            if(r>0.01 && Math.abs(c)<200){
+                if(!calibrationState.isCapturing){calibrationState.isCapturing=true; calibrationState.captureStartTime=performance.now(); document.getElementById('wiz-status').innerText="SUSTAIN...";}
+                const e = performance.now()-calibrationState.captureStartTime;
+                document.getElementById('capture-bar').style.width=Math.min(100,(e/700)*100)+"%";
+                if(e>120 && e<700) calibrationState.captureBuffer.push(c);
+                else if(e>=700) finishNoteCapture();
+            }
+        }
+        function finishNoteCapture(){
+            if(calibrationState.captureBuffer.length<5){calibrationState.isCapturing=false; document.getElementById('capture-bar').style.width="0%"; document.getElementById('wiz-status').innerText="POOR SIGNAL"; return;}
+            calibrationState.captureBuffer.sort((a,b)=>a-b);
+            calibrationState.data[calibrationState.stringIdx][calibrationState.fretIdx] = calibrationState.captureBuffer[Math.floor(calibrationState.captureBuffer.length/2)];
+            advanceCal();
+        }
+        function advanceCal(){
+            calibrationState.fretIdx++;
+            if(calibrationState.fretIdx >= fitFrets.length){calibrationState.fretIdx=0; calibrationState.stringIdx++;}
+            if(calibrationState.stringIdx >= activeStrings.freqs.length){computeFIT(); document.getElementById('wiz-step-capture').classList.add('hidden'); document.getElementById('wiz-step-complete').classList.remove('hidden');}
+            else prepCaptureUI();
+        }
+        function computeFIT(){
+            const w=calWeights[calibrationState.preset]; const off=[];
+            for(let s=0;s<activeStrings.freqs.length;s++){
+                const d=calibrationState.data[s];
+                let sum=0, totalW=0;
+                for(let i=0; i<4; i++) { sum += (w[i]*d[i]); totalW += w[i]; }
+                off.push(-(sum/totalW));
+            }
+            fitOffsets=off; localStorage.setItem(`fit_profile_${currentPreset.type}`, JSON.stringify({preset:calibrationState.preset, offsets:fitOffsets}));
+        }
+        function loadProfile(){
+            const s=localStorage.getItem(`fit_profile_${currentPreset.type}`);
+            if(s){ const p=JSON.parse(s); fitOffsets=p.offsets; document.getElementById('current-profile-name').innerText=`DATA: ${p.preset.toUpperCase()}`; }
+            else { fitOffsets=new Array(activeStrings.freqs.length).fill(0); document.getElementById('current-profile-name').innerText="NO DATA"; }
+        }
+
+        // --- AUDIO ENGINE ---
+        async function startTuner() {
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioContext = new AudioContext();
+                if (audioContext.state === 'suspended') await audioContext.resume();
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, autoGainControl: false, noiseSuppression: false } });
+                analyser = audioContext.createAnalyser(); analyser.fftSize = 16384; 
+                freqDataArray = new Uint8Array(analyser.frequencyBinCount);
+                gainNode = audioContext.createGain(); 
+                if(gainSlider) gainNode.gain.value = parseFloat(gainSlider.value);
+                const source = audioContext.createMediaStreamSource(stream);
+                const filter = audioContext.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 1000;
+                source.connect(gainNode); gainNode.connect(filter); filter.connect(analyser);
+                isRunning = true; startBtn.textContent = "LOCK MECHANISM (STOP)"; startBtn.classList.add('on'); hzText.innerText = "LISTENING";
+                lastTime = performance.now(); updateLoop();
+            } catch (e) { alert("Microphone access required."); }
+        }
+
+        function stopTuner() {
+            isRunning = false; if (audioContext) audioContext.close(); audioContext = null;
+            cancelAnimationFrame(animationFrameId); startBtn.textContent = "UNSCREW CROWN (START)"; startBtn.classList.remove('on');
+            needleAssembly.style.transform = `rotate(0deg)`; noteText.innerText = "--"; hzText.innerText = "0.00 Hz";
+            resetLeds(); ctx.clearRect(0,0,canvas.width/dpr, canvas.height/dpr);
+        }
+
+        function updateLoop() {
+            if (!isRunning) return;
+            const now = performance.now(); const dt = (now - lastTime) / 1000; lastTime = now;
+
+            // Physics
+            currentRotation += (targetRotation - currentRotation) * 0.15;
+            needleAssembly.style.transform = `rotate(${currentRotation}deg)`;
+
+            frameThrottler++;
+            if (frameThrottler >= 3) {
+                frameThrottler = 0;
+                const buffer = new Float32Array(analyser.fftSize);
+                analyser.getFloatTimeDomainData(buffer);
+                
+                let rms = 0; for(let i=0; i<buffer.length; i+=4) rms += buffer[i]*buffer[i];
+                rms = Math.sqrt(rms/(buffer.length/4));
+
+                const frequency = autoCorrelate(buffer, audioContext.sampleRate);
+                
+                // Visualizer Update
+                const isLocked = Math.abs(targetRotation) < 3 && frequency !== -1;
+                renderHyperVisuals(rms, frequency, isLocked);
+
+                if (frequency !== -1) {
+                    if (calibrationState.active) {
+                        processCalibrationFrame(frequency, rms);
+                        hzText.innerText = frequency.toFixed(2) + " Hz";
+                    } else {
+                        // Tuner Logic
+                        let minDiff = Infinity; let sIdx = -1;
+                        const refRatio = currentA4 / 440;
+                        for(let i=0; i<activeStrings.freqs.length; i++) {
+                            const openFreq = activeStrings.freqs[i] * refRatio;
+                            const diff = Math.abs(frequency - openFreq);
+                            if (diff < minDiff) { minDiff = diff; sIdx = i; }
+                        }
+
+                        const noteNum = 12 * (Math.log(frequency / currentA4) / Math.log(2));
+                        const roundedNote = Math.round(noteNum) + 69;
+                        const noteStrings = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+                        const noteName = noteStrings[roundedNote % 12];
+                        const targetFreq = currentA4 * Math.pow(2, (roundedNote - 69) / 12);
+                        
+                        let presetOffset = 0, isStringTarget = false;
+                        const closestOpenFreq = activeStrings.freqs[sIdx] * refRatio;
+                        if (Math.abs(frequency - closestOpenFreq) < (closestOpenFreq * 0.15)) {
+                            presetOffset = activeStrings.offsets[sIdx]; isStringTarget = true;
+                        }
+
+                        let fitOffset = 0;
+                        if (fitMode && isStringTarget) fitOffset = fitOffsets[sIdx] || 0; 
+
+                        const totalOffset = presetOffset + fitOffset;
+                        
+                        if (fitMode && isStringTarget) fitDisplay.innerText = `FIT CORRECTION: ${totalOffset > 0 ? '+' : ''}${totalOffset.toFixed(1)}¢`;
+                        else if (isStringTarget) fitDisplay.innerText = `PRESET OFFSET: ${totalOffset > 0 ? '+' : ''}${totalOffset.toFixed(1)}¢`;
+                        else fitDisplay.innerText = "CHROMATIC";
+
+                        let cents = 1200 * Math.log(frequency / targetFreq) / Math.log(2);
+                        const displayCents = cents - totalOffset;
+
+                        noteText.innerText = noteName;
+                        hzText.innerText = frequency.toFixed(2) + " Hz";
+
+                        let visualDeg = displayCents; 
+                        if (visualDeg > 60) visualDeg = 60; if (visualDeg < -60) visualDeg = -60;
+                        targetRotation = visualDeg;
+
+                        resetLeds();
+                        if (Math.abs(displayCents) < 3) {
+                            noteText.style.color = "#00FF99";
+                            noteText.style.textShadow = "0 0 40px #00FF99";
+                            ledLock.classList.add('active');
+                        } else if (displayCents < 0) {
+                            noteText.style.color = "#fff"; noteText.style.textShadow = "none";
+                            ledFlat.classList.add('active');
+                        } else {
+                            noteText.style.color = "#fff"; noteText.style.textShadow = "none";
+                            ledSharp.classList.add('active');
+                        }
+                    }
+                } else {
+                    renderHyperVisuals(rms, 0, false);
+                }
+            } else {
+                renderHyperVisuals(0, 0, false, true); 
+            }
+            animationFrameId = requestAnimationFrame(updateLoop);
+        }
+
+        function resetLeds() { ledFlat.classList.remove('active'); ledLock.classList.remove('active'); ledSharp.classList.remove('active'); }
+        
+        // --- HYPER FLUX VISUALIZER (Centered on Dial) ---
+        function renderHyperVisuals(rms, frequency, isLocked, skipData = false) {
+            if (!ctx) return;
+            const w = canvas.width / dpr;
+            const h = canvas.height / dpr;
+            
+            // Calculate dynamic center based on the Gauge element
+            const gauge = document.getElementById('main-gauge');
+            let cx = w / 2;
+            let cy = h / 2;
+            if (gauge) {
+                const rect = gauge.getBoundingClientRect();
+                cx = rect.left + rect.width / 2;
+                cy = rect.top + rect.height / 2;
+            }
+
+            // Clear & Trail
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+            ctx.fillRect(0, 0, w, h);
+
+            if (!skipData && analyser) analyser.getByteFrequencyData(freqDataArray);
+
+            // Spectrum bands
+            let bass = 0, mids = 0, highs = 0;
+            if (freqDataArray.length > 0) {
+                for(let i=0; i<freqDataArray.length; i++) {
+                    const val = freqDataArray[i];
+                    if (i < 10) bass += val; else if (i < 50) mids += val; else highs += val;
+                }
+                bass /= 10; mids /= 40; highs /= (freqDataArray.length - 50);
+            }
+
+            const targetHue = isLocked ? 150 : 45; 
+            visualizerHue += (targetHue - visualizerHue) * 0.1;
+            
+            ctx.save();
+            ctx.translate(cx, cy); // Origin is now center of dial
+
+            // 1. TURBINE RINGS (Bass - Expanding Outward)
+            const time = performance.now() * 0.001;
+            ctx.rotate(time * 0.2);
+            
+            const bars = 60; const radius = 180; // Start just outside dial
+            const bassScale = 0.5 + (bass / 255);
+
+            for (let i = 0; i < bars; i++) {
+                const rad = (Math.PI * 2 / bars) * i;
+                const val = freqDataArray[i % 100] || 0; 
+                // Bars extend outward to fill screen
+                const barLen = (val / 255) * 150 * bassScale; 
+                
+                ctx.save();
+                ctx.rotate(rad);
+                ctx.beginPath();
+                ctx.moveTo(0, radius);
+                ctx.lineTo(3, radius + barLen);
+                ctx.lineTo(-3, radius + barLen);
+                ctx.closePath();
+                
+                const alpha = (val / 255);
+                ctx.fillStyle = `hsla(${visualizerHue}, 100%, 70%, ${alpha})`;
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = `hsla(${visualizerHue}, 100%, 50%, 1)`;
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // 2. SHOCKWAVES (Big ripples filling screen)
+            if (bass > 220 && Math.random() > 0.9 && !skipData) {
+                shockwaves.push({r: 180, a: 1.0, w: 10});
+            }
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                const sw = shockwaves[i];
+                sw.r += 10; sw.a -= 0.02; sw.w *= 0.95;
+                if (sw.a <= 0 || sw.r > Math.max(w,h)) { shockwaves.splice(i, 1); continue; }
+                ctx.beginPath();
+                ctx.arc(0, 0, sw.r, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(255, 255, 255, ${sw.a * 0.5})`;
+                ctx.lineWidth = sw.w;
+                ctx.stroke();
+            }
+
+            // 3. PARTICLES (Sparks flying out)
+            if (highs > 10 && !skipData) {
+                for(let j=0; j<2; j++) {
+                    particles.push({
+                        r: 160, // Start at dial edge
+                        angle: Math.random() * Math.PI * 2,
+                        speed: 5 + Math.random() * 10,
+                        life: 1.0,
+                        color: isLocked ? '#fff' : '#fd9'
+                    });
+                }
+            }
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.r += p.speed; // Move outward radially
+                p.life -= 0.02;
+                if (p.life <= 0) { particles.splice(i, 1); continue; }
+                
+                const px = Math.cos(p.angle) * p.r;
+                const py = Math.sin(p.angle) * p.r;
+                
+                ctx.beginPath();
+                ctx.arc(px, py, 2 * p.life, 0, Math.PI * 2);
+                ctx.fillStyle = p.color;
+                ctx.shadowBlur = 10; ctx.shadowColor = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1.0;
+            ctx.restore();
+        }
+
+        function autoCorrelate(buf, sr) {
+            let SIZE=buf.length, rms=0; for(let i=0;i<SIZE;i+=2)rms+=buf[i]*buf[i]; rms=Math.sqrt(rms/(SIZE/2)); if(rms<0.005)return -1;
+            let r1=0,r2=SIZE-1,thres=0.2; for(let i=0;i<SIZE/2;i+=2)if(Math.abs(buf[i])<thres){r1=i;break;} for(let i=1;i<SIZE/2;i+=2)if(Math.abs(buf[SIZE-i])<thres){r2=SIZE-i;break;}
+            buf=buf.slice(r1,r2); SIZE=buf.length; const MAX_LAG=Math.min(SIZE,3000); let c=new Array(MAX_LAG).fill(0);
+            for(let i=0;i<MAX_LAG;i++) for(let j=0;j<SIZE-i;j+=2) c[i]+=buf[j]*buf[j+i];
+            let d=0; while(c[d]>c[d+1])d++; let maxv=-1, maxp=-1; for(let i=d;i<MAX_LAG;i++) if(c[i]>maxv){maxv=c[i]; maxp=i;}
+            let T0=maxp; let x1=c[T0-1], x2=c[T0], x3=c[T0+1]; let a=(x1+x3-2*x2)/2, b=(x3-x1)/2; if(a)T0=T0-b/(2*a); return sr/T0;
+        }
+    </script>
+</body>
+</html>
